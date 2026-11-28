@@ -1,0 +1,7 @@
+.venv/
+__pycache__/
+*.pyc
+yubisaki.log*
+.pmd3-home/
+settings.json
+*.lnk

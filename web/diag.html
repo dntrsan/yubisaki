@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8" />
+<title>ゆびさき 映像の診断</title>
+<style>
+  body { font-family: "Yu Gothic UI", sans-serif; background: #FAF5EC; color: #1E2433; padding: 24px; }
+  pre { background: #fff; border: 1.5px solid #1E2433; border-radius: 10px; padding: 12px; white-space: pre-wrap; }
+</style>
+</head>
+<body>
+<h1>ゆびさき 映像の診断</h1>
+<p>このブラウザで iPhone の動画（HEVC）を再生できるかを、渡し方を変えて試します。結果は常駐の記録（yubisaki.log）にも残ります。</p>
+<pre id="out">試しています…</pre>
+<script>
+'use strict';
+// パネル（panel.js）で映らなかったブラウザのために作った。試す渡し方:
+//   A: いまのやり方（hvcC の description つき・長さつきの NAL）
+//   B: A に画面の大きさ（codedWidth/Height）を添える
+//   C: codec 名を hvc1 に
+//   D: description なしの Annex B（開始コードつきの NAL、キーフレームの前に VPS/SPS/PPS）
+const out = document.getElementById('out');
+const lines = [];
+const say = (s) => { lines.push(s); out.textContent = lines.join('\n'); };
+const log = (message) => fetch('/api/client_log', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ message }) }).catch(() => {});
+
+function parseHvcc(desc) {
+  const sets = [];
+  let p = 22;
+  const arrays = desc[p++];
+  for (let a = 0; a < arrays; a++) {
+    p++;  // 種類
+    const n = (desc[p] << 8) | desc[p + 1]; p += 2;
+    for (let i = 0; i < n; i++) {
+      const len = (desc[p] << 8) | desc[p + 1]; p += 2;
+      sets.push(desc.subarray(p, p + len)); p += len;
+    }
+  }
+  return sets;
+}
+
+function toAnnexB(data, paramSets) {
+  const parts = [];
+  const sc = new Uint8Array([0, 0, 0, 1]);
+  for (const ps of paramSets || []) { parts.push(sc, ps); }
+  for (let p = 0; p + 4 <= data.length;) {
+    const len = ((data[p] << 24) | (data[p + 1] << 16) | (data[p + 2] << 8) | data[p + 3]) >>> 0;
+    p += 4;
+    parts.push(sc, data.subarray(p, p + len));
+    p += len;
+  }
+  const total = parts.reduce((n, a) => n + a.length, 0);
+  const outBuf = new Uint8Array(total);
+  let o = 0;
+  for (const a of parts) { outBuf.set(a, o); o += a.length; }
+  return outBuf;
+}
+
+async function firstKeyframe() {
+  const ctrl = new AbortController();
+  const resp = await fetch('/sw/stream.bin', { cache: 'no-store', signal: ctrl.signal });
+  const reader = resp.body.getReader();
+  let buf = new Uint8Array(0);
+  const deadline = performance.now() + 8000;
+  while (performance.now() < deadline) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    const m = new Uint8Array(buf.length + value.length); m.set(buf); m.set(value, buf.length); buf = m;
+    while (buf.length >= 4) {
+      const len = ((buf[0] << 24) | (buf[1] << 16) | (buf[2] << 8) | buf[3]) >>> 0;
+      if (buf.length < 4 + len) break;
+      const type = buf[4], data = buf.slice(5, 4 + len);
+      buf = buf.subarray(4 + len);
+      if (type === 0 || type === 2) { ctrl.abort(); return data; }
+    }
+  }
+  ctrl.abort();
+  throw new Error('キーフレームが届かなかった');
+}
+
+async function attempt(name, config, data) {
+  let supported = '?';
+  try { supported = (await VideoDecoder.isConfigSupported(config)).supported; } catch (e) { supported = 'throw: ' + e.message; }
+  const result = await new Promise((resolve) => {
+    let settled = false;
+    const done = (r) => { if (!settled) { settled = true; resolve(r); } };
+    let dec;
+    try {
+      dec = new VideoDecoder({
+        output: (f) => { done(`映った ${f.displayWidth}x${f.displayHeight}`); f.close(); },
+        error: (e) => done('エラー: ' + e.message),
+      });
+      dec.configure(config);
+      dec.decode(new EncodedVideoChunk({ type: 'key', timestamp: 0, data }));
+      dec.flush().catch((e) => done('flush エラー: ' + e.message));
+    } catch (e) { done('例外: ' + e.message); }
+    setTimeout(() => done('時間切れ（出力もエラーもなし）'), 4000);
+  }).catch((e) => 'エラー: ' + e.message);
+  const line = `${name}: isConfigSupported=${supported} → ${result}`;
+  say(line);
+  return line;
+}
+
+(async () => {
+  try {
+    if (!('VideoDecoder' in window)) { say('WebCodecs がない'); log('diag: WebCodecs がない'); return; }
+    const info = await (await fetch('/sw/codec', { cache: 'no-store' })).json();
+    const desc = Uint8Array.from(atob(info.description), (c) => c.charCodeAt(0));
+    const key = await firstKeyframe();
+    const sets = parseHvcc(desc);
+    const w = info.display.width, h = info.display.height;
+    say(`codec=${info.codec} 画面=${w}x${h} キーフレーム=${key.length}B パラメータセット=${sets.length} 個`);
+    const results = [];
+    results.push(await attempt('A いまのやり方', { codec: info.codec, description: desc }, key));
+    results.push(await attempt('B 大きさを添える', { codec: info.codec, description: desc, codedWidth: w, codedHeight: h }, key));
+    results.push(await attempt('C hvc1', { codec: info.codec.replace(/^hev1/, 'hvc1'), description: desc }, key));
+    results.push(await attempt('D Annex B', { codec: info.codec }, toAnnexB(key, sets)));
+    results.push(await attempt('E Annex B + hvc1', { codec: info.codec.replace(/^hev1/, 'hvc1') }, toAnnexB(key, sets)));
+    log('diag: ' + results.join(' / '));
+    say('おわり');
+  } catch (e) {
+    say('失敗: ' + e.message);
+    log('diag 失敗: ' + e.message);
+  }
+})();
+</script>
+</body>
+</html>

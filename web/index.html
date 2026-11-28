@@ -1,0 +1,334 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ゆびさき</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Shippori+Mincho:wght@500;700&family=Zen+Kaku+Gothic+New:wght@500;700;900&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/panel.css" />
+</head>
+<body>
+  <!-- 千代紙の文様（テンプレート「15 千代紙ポップ」から） -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <defs>
+      <pattern id="pat-asanoha" width="51.96" height="45" patternUnits="userSpaceOnUse">
+        <rect width="51.96" height="45" fill="#E64833" />
+        <g stroke="#F2B11A" stroke-opacity="0.82" stroke-width="1.05" fill="none">
+          <g id="hex-asanoha">
+            <polygon points="0,-15 12.99,-7.5 12.99,7.5 0,15 -12.99,7.5 -12.99,-7.5" />
+            <line x1="0" y1="0" x2="0" y2="-15" /><line x1="0" y1="0" x2="12.99" y2="-7.5" />
+            <line x1="0" y1="0" x2="12.99" y2="7.5" /><line x1="0" y1="0" x2="0" y2="15" />
+            <line x1="0" y1="0" x2="-12.99" y2="7.5" /><line x1="0" y1="0" x2="-12.99" y2="-7.5" />
+            <path d="M4.33,-7.5 L0,0 M4.33,-7.5 L0,-15 M4.33,-7.5 L12.99,-7.5" />
+            <path d="M8.66,0 L0,0 M8.66,0 L12.99,-7.5 M8.66,0 L12.99,7.5" />
+            <path d="M4.33,7.5 L0,0 M4.33,7.5 L12.99,7.5 M4.33,7.5 L0,15" />
+            <path d="M-4.33,7.5 L0,0 M-4.33,7.5 L0,15 M-4.33,7.5 L-12.99,7.5" />
+            <path d="M-8.66,0 L0,0 M-8.66,0 L-12.99,7.5 M-8.66,0 L-12.99,-7.5" />
+            <path d="M-4.33,-7.5 L0,0 M-4.33,-7.5 L-12.99,-7.5 M-4.33,-7.5 L0,-15" />
+          </g>
+          <use href="#hex-asanoha" x="25.98" y="0" /><use href="#hex-asanoha" x="51.96" y="0" />
+          <use href="#hex-asanoha" x="12.99" y="22.5" /><use href="#hex-asanoha" x="38.97" y="22.5" />
+          <use href="#hex-asanoha" x="0" y="45" /><use href="#hex-asanoha" x="25.98" y="45" />
+          <use href="#hex-asanoha" x="51.96" y="45" />
+        </g>
+      </pattern>
+      <pattern id="pat-seigaiha-ai" width="28" height="15" patternUnits="userSpaceOnUse">
+        <rect width="28" height="15" fill="#1F4E8C" />
+        <g stroke="#FFFFFF" stroke-opacity="0.78" stroke-width="1.15">
+          <g id="wave-ai">
+            <circle cx="0" cy="0" r="14" fill="#1F4E8C" /><circle cx="0" cy="0" r="10" fill="none" />
+            <circle cx="0" cy="0" r="6" fill="none" /><circle cx="0" cy="0" r="2.5" fill="none" />
+          </g>
+          <use href="#wave-ai" x="28" y="0" /><use href="#wave-ai" x="14" y="7.5" />
+          <use href="#wave-ai" x="0" y="15" /><use href="#wave-ai" x="28" y="15" />
+        </g>
+      </pattern>
+      <pattern id="pat-seigaiha-beni" width="30" height="16" patternUnits="userSpaceOnUse">
+        <rect width="30" height="16" fill="#E64833" />
+        <g stroke="#FFFFFF" stroke-opacity="0.16" stroke-width="1.1">
+          <g id="wave-beni">
+            <circle cx="0" cy="0" r="15" fill="#E64833" /><circle cx="0" cy="0" r="10.5" fill="none" />
+            <circle cx="0" cy="0" r="6.5" fill="none" />
+          </g>
+          <use href="#wave-beni" x="30" y="0" /><use href="#wave-beni" x="15" y="8" />
+          <use href="#wave-beni" x="0" y="16" /><use href="#wave-beni" x="30" y="16" />
+        </g>
+      </pattern>
+      <pattern id="pat-shippo" width="18" height="18" patternUnits="userSpaceOnUse">
+        <g stroke="#FFFFFF" stroke-opacity="0.45" stroke-width="1.15" fill="none">
+          <circle cx="0" cy="0" r="9" /><circle cx="18" cy="0" r="9" />
+          <circle cx="0" cy="18" r="9" /><circle cx="18" cy="18" r="9" /><circle cx="9" cy="9" r="9" />
+        </g>
+      </pattern>
+      <pattern id="pat-shippo-ink" width="22" height="22" patternUnits="userSpaceOnUse">
+        <g stroke="#1E2433" stroke-opacity="0.09" stroke-width="1.2" fill="none">
+          <circle cx="0" cy="0" r="11" /><circle cx="22" cy="0" r="11" />
+          <circle cx="0" cy="22" r="11" /><circle cx="22" cy="22" r="11" /><circle cx="11" cy="11" r="11" />
+        </g>
+      </pattern>
+    </defs>
+  </svg>
+
+  <div class="page">
+    <!-- 1. ヒーロー -->
+    <header class="paper-card hero">
+      <div class="hero-band" aria-hidden="true">
+        <div class="hero-patch asanoha"><svg class="pattern-svg"><rect width="100%" height="100%" fill="url(#pat-asanoha)" /></svg></div>
+        <div class="hero-patch seigaiha"><svg class="pattern-svg"><rect width="100%" height="100%" fill="url(#pat-seigaiha-ai)" /></svg></div>
+        <div class="hero-patch ichimatsu"></div>
+        <div class="hero-patch yagasuri"></div>
+      </div>
+      <div class="hero-body">
+        <div class="hero-top">
+          <div class="app-mark" aria-hidden="true">
+            <svg width="62" height="62" viewBox="0 0 66 66">
+              <path d="M17 11 A18 18 0 0 1 49 11" fill="none" stroke="#1F4E8C" stroke-opacity="0.45" stroke-width="2" stroke-linecap="round" />
+              <path d="M22.5 14 A12 12 0 0 1 43.5 14" fill="none" stroke="#1F4E8C" stroke-width="2.2" stroke-linecap="round" />
+              <path d="M27 37 V20 a6 6 0 0 1 6 -6 V37 z" fill="#E64833" stroke="#1E2433" stroke-width="1.5" stroke-linejoin="round" />
+              <path d="M33 14 a6 6 0 0 1 6 6 V37 H33 z" fill="#C93622" stroke="#1E2433" stroke-width="1.5" stroke-linejoin="round" />
+              <polygon points="20,35 46,34 48,50 41,56.5 24,56.5 18,48.5" fill="#F2B11A" stroke="#1E2433" stroke-width="1.5" stroke-linejoin="round" />
+              <polygon points="17.5,40 28.5,42 27.5,48.5 17.5,48.5" fill="#278B67" stroke="#1E2433" stroke-width="1.5" stroke-linejoin="round" />
+              <g stroke="#FFFFFF" stroke-opacity="0.9" stroke-width="1.5" stroke-linecap="round">
+                <line x1="35" y1="44.5" x2="44" y2="44.5" /><line x1="32" y1="50" x2="42" y2="50" />
+              </g>
+            </svg>
+          </div>
+          <div class="hero-text">
+            <div class="hero-title-row">
+              <h1 class="app-name mincho">ゆびさき</h1>
+              <span class="sub-pill">iPhone 操作パネル</span>
+            </div>
+            <p class="tagline mincho">AI の指先を、あなたの iPhone へ</p>
+            <div class="tag-row">
+              <span class="tag-chip tag-beni"><span class="dot"></span>v0.2</span>
+              <span class="tag-chip tag-ai"><span class="dot"></span>iOS 27+</span>
+              <span class="tag-chip tag-matsuba"><span class="dot"></span>USB・管理者権限なし</span>
+            </div>
+          </div>
+        </div>
+        <div class="hero-actions">
+          <button type="button" class="primary-btn" id="connectBtn">
+            <svg class="pattern-svg"><rect width="100%" height="100%" fill="url(#pat-seigaiha-beni)" /></svg>
+            <svg class="btn-icon" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="7" y="2.5" width="10" height="19" rx="2.5" /><line x1="11" y1="18.2" x2="13" y2="18.2" />
+            </svg>
+            <span class="primary-btn-label mincho" id="connectLabel">つなぐ</span>
+            <span class="primary-btn-arrow" aria-hidden="true">→</span>
+          </button>
+          <button type="button" class="ghost-btn" id="disconnectBtn" hidden>切る</button>
+        </div>
+      </div>
+    </header>
+
+    <main class="grid">
+      <!-- 2. 画面 -->
+      <section class="stage" aria-label="iPhone の画面">
+        <div class="device" id="device">
+          <div class="device-screen" id="screenBox">
+            <canvas id="screen" tabindex="0" aria-label="iPhone の画面。クリックでタップ、選んだあとはキーボードで入力"></canvas>
+            <div class="ripples" id="ripples"></div>
+            <div class="offline" id="offline">
+              <svg class="pattern-svg"><rect width="100%" height="100%" fill="url(#pat-shippo-ink)" /></svg>
+              <div class="offline-card">
+                <div class="offline-chip" aria-hidden="true">
+                  <svg class="pattern-svg"><rect width="100%" height="100%" fill="url(#pat-seigaiha-ai)" /></svg>
+                </div>
+                <p class="offline-title mincho" id="offlineTitle">まだつないでいません</p>
+                <p class="offline-desc" id="offlineDesc">右上の「つなぐ」で画面を映します</p>
+              </div>
+            </div>
+            <div class="busy-flag" id="busyFlag" hidden>
+              <span class="busy-dot"></span><span id="busyText">Claude が操作中</span>
+            </div>
+          </div>
+        </div>
+        <!-- キーボードの状態は画面の外に出す（画面の上に重ねると、入力している所が隠れることがあった） -->
+        <div class="kb-status" id="kbFlag" data-active="false" aria-live="polite">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
+            <rect x="2.5" y="6" width="19" height="12" rx="2.5" /><path d="M6.5 10h.01M10 10h.01M13.5 10h.01M17 10h.01M8 14h8" />
+          </svg>
+          <span id="kbFlagText">画面をクリックするとキーボードで打てます</span>
+          <span class="kb-flag-mode" id="kbFlagMode">—</span>
+        </div>
+        <div class="hw-row" role="group" aria-label="本体のボタン">
+          <button type="button" class="hw-btn" data-button="home">ホーム</button>
+          <button type="button" class="hw-btn" data-button="lock">ロック</button>
+          <button type="button" class="hw-btn" data-button="volume-down">音量−</button>
+          <button type="button" class="hw-btn" data-button="volume-up">音量＋</button>
+        </div>
+        <div class="sound-row" role="group" aria-label="iPhone の音">
+          <button type="button" class="sound-btn" id="soundBtn" aria-pressed="false">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="currentColor" fill-opacity="0.15" />
+              <path class="sound-wave" d="M15.5 9a4.2 4.2 0 0 1 0 6M18.2 6.5a8 8 0 0 1 0 11" />
+              <path class="sound-mute" d="M16 9.5l5 5M21 9.5l-5 5" />
+            </svg>
+            <span id="soundLabel">iPhone の音を聞く</span>
+          </button>
+          <input type="range" class="sound-vol" id="soundVol" min="0" max="1" step="0.02" value="0.8" aria-label="音量（PC 側）" />
+        </div>
+        <div class="sound-check" id="soundCheck" hidden>
+          <span class="sound-meter" aria-hidden="true"><span class="sound-meter-fill" id="soundMeter"></span></span>
+          <span class="sound-meter-text" id="soundMeterText">iPhone から: —</span>
+          <button type="button" class="mini-btn" id="soundTest" title="PC 側だけで短い音を鳴らします（iPhone は関係なし）">試し音</button>
+        </div>
+        <p class="stage-hint">画面をクリックでタップ、ドラッグでスワイプ</p>
+      </section>
+
+      <section class="side">
+        <!-- 3. 状態 -->
+        <div class="status-card" id="statusCard" data-tone="idle">
+          <div class="status-tab">
+            <svg class="pattern-svg"><rect width="100%" height="100%" fill="url(#pat-shippo)" /></svg>
+            <span class="pulse-ring"></span>
+            <span class="pulse-core"></span>
+          </div>
+          <div class="status-content">
+            <div>
+              <div class="status-heading">
+                <span class="status-badge" id="statusBadge">待機</span>
+                <span class="status-title" id="statusTitle">iPhone を待っています</span>
+              </div>
+              <p class="status-detail" id="statusDetail">USB でつないでください</p>
+            </div>
+            <button type="button" class="status-timer" id="statusTimer" hidden>
+              <span class="timer-num" id="timerNum">10:00</span>
+              <span class="timer-label">で自動で切る</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- 4. 手順 -->
+        <section class="steps-section">
+          <div class="section-header">
+            <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+              <polygon points="8,0 16,8 0,8" fill="#E64833" /><polygon points="0,8 16,8 8,16" fill="#F2B11A" />
+            </svg>
+            <h2 class="section-title mincho">つながるまでの 4 ステップ</h2>
+            <span class="section-pill" id="stepsPill">0 / 4</span>
+          </div>
+          <ol class="steps" id="steps">
+            <li class="step-card" data-step="device">
+              <div class="step-chip step-chip-ichimatsu"><span class="step-num-circle">1</span></div>
+              <div class="step-text">
+                <div class="step-text-main">iPhone を USB でつなぐ</div>
+                <div class="step-text-sub" data-sub>ロックを解除して「このコンピュータを信頼」</div>
+              </div>
+              <span class="step-badge" data-badge>待ち</span>
+            </li>
+            <li class="step-card" data-step="devmode">
+              <div class="step-chip"><svg class="pattern-svg"><rect width="100%" height="100%" fill="url(#pat-seigaiha-ai)" /></svg><span class="step-num-circle">2</span></div>
+              <div class="step-text">
+                <div class="step-text-main">開発者モードをオンにする</div>
+                <div class="step-text-sub" data-sub>設定 → プライバシーとセキュリティ のいちばん下</div>
+                <button type="button" class="mini-btn" data-setup="devmode" hidden>項目を出す</button>
+              </div>
+              <span class="step-badge" data-badge>待ち</span>
+            </li>
+            <li class="step-card" data-step="ddi">
+              <div class="step-chip step-chip-matsuba"><svg class="pattern-svg"><rect width="100%" height="100%" fill="url(#pat-shippo)" /></svg><span class="step-num-circle">3</span></div>
+              <div class="step-text">
+                <div class="step-text-main">開発者ディスクを入れる</div>
+                <div class="step-text-sub" data-sub>初回と、iPhone を再起動したあとに 1 回</div>
+                <button type="button" class="mini-btn" data-setup="ddi" hidden>開発者ディスクを入れる</button>
+              </div>
+              <span class="step-badge" data-badge>待ち</span>
+            </li>
+            <li class="step4-card" data-step="live">
+              <div class="step4-band">
+                <svg class="pattern-svg"><rect width="100%" height="100%" fill="url(#pat-asanoha)" /></svg>
+                <span class="step4-pill">STEP 4</span>
+                <span class="step4-label mincho">ここで指先がとどく</span>
+                <span class="tap-chip mincho" aria-hidden="true">タップ</span>
+              </div>
+              <div class="step4-body">
+                <div class="step4-num">4</div>
+                <div class="step-text">
+                  <div class="step4-title mincho">「つなぐ」で画面を映す</div>
+                  <div class="step4-note" data-sub>映ったら、Claude もパネルも操作できます</div>
+                </div>
+                <span class="step-badge" data-badge>待ち</span>
+              </div>
+            </li>
+          </ol>
+        </section>
+
+        <!-- 5. キーボード -->
+        <section class="paper-card keyboard-card">
+          <div class="card-head">
+            <span class="card-head-title mincho">キーボード</span>
+            <div class="mode-switch" role="group" aria-label="iPhone の入力">
+              <button type="button" class="mode-btn" data-mode="en" aria-pressed="false">A 英数</button>
+              <button type="button" class="mode-btn" data-mode="ja" aria-pressed="false">あ かな</button>
+            </div>
+          </div>
+          <div class="kb-howto">
+            <p>iPhone の画面をクリックすると、PC のキーボードでそのまま打てます。</p>
+            <ul>
+              <li><kbd>半角/全角</kbd> で英数とかなを切り替え（<kbd>無変換</kbd> は英数、<kbd>変換</kbd> は かな）</li>
+              <li><kbd>Ctrl</kbd> は ⌘ として送ります（Ctrl+C・Z・A など）。<kbd>Ctrl</kbd>+<kbd>V</kbd> は PC でコピーした文字を貼ります</li>
+              <li>記号がずれるときは iPhone の 設定 → 一般 → キーボード → ハードウェアキーボード で配列を合わせてください</li>
+            </ul>
+          </div>
+          <form class="kb-body" id="kbForm" autocomplete="off">
+            <input type="text" id="kbText" class="kb-input" placeholder="まとめて送る文字（貼り付けで入ります）" />
+            <button type="submit" class="kb-send">送る</button>
+          </form>
+          <div class="kb-keys">
+            <button type="button" class="key-chip" data-key="enter">改行</button>
+            <button type="button" class="key-chip" data-key="backspace">⌫ 1 字消す</button>
+            <button type="button" class="key-chip" data-key="tab">Tab</button>
+            <button type="button" class="key-chip" data-key="escape">Esc</button>
+          </div>
+        </section>
+
+        <!-- 6. 手もとの記録 -->
+        <section class="features-card log-card">
+          <div class="card-head">
+            <span class="card-head-title mincho">指先の記録</span>
+            <div class="legend">
+              <span class="legend-item"><span class="legend-dot claude"></span>Claude</span>
+              <span class="legend-item"><span class="legend-dot agent"></span>ほかの AI</span>
+              <span class="legend-item"><span class="legend-dot panel"></span>パネル</span>
+            </div>
+          </div>
+          <ul class="log-list" id="logList">
+            <li class="log-empty">まだ何も操作していません</li>
+          </ul>
+        </section>
+
+        <!-- 7. 注意 -->
+        <section class="notice-card">
+          <div class="yagasuri-strip"></div>
+          <div class="notice-body">
+            <div class="notice-icon" aria-hidden="true">!</div>
+            <div class="notice-main">
+              <div class="notice-title">つないでいる間は自動ロックしません</div>
+              <p class="notice-desc" id="noticeDesc">操作がないまま 10 分たつと自動で切ります。パスコードの入力やロック解除は、あなたが iPhone でしてください。</p>
+              <label class="switch-row">
+                <input type="checkbox" class="switch-input" id="autoToggle" checked />
+                <span class="switch" aria-hidden="true"></span>
+                <span class="switch-label" id="autoLabel">操作がなければ 10 分で自動で切る</span>
+              </label>
+            </div>
+          </div>
+        </section>
+      </section>
+    </main>
+
+    <footer class="footer">
+      <div class="ribbon-dots" aria-hidden="true">
+        <span></span><span></span><span></span><span></span><span></span><span></span>
+        <span></span><span></span><span></span><span></span><span></span><span></span>
+      </div>
+      <p class="footer-text">ゆびさき 0.2 ・ 127.0.0.1:7760 ・ 画面と音の配信は pymobiledevice3</p>
+    </footer>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+  <script src="/panel.js"></script>
+</body>
+</html>

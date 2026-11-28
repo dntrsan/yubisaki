@@ -1,0 +1,4 @@
+pymobiledevice3==11.66.1
+mcp==2.3.0
+# iPhone の音（AAC-ELD）の解読に使う FFmpeg。pymobiledevice3 が入れるが、FFmpeg の版で動きが変わるので固定する
+av==17.1.0
