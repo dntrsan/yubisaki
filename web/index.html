@@ -123,7 +123,7 @@
       </div>
     </header>
 
-    <main class="grid">
+    <main class="grid" id="grid">
       <!-- 2. 画面 -->
       <section class="stage" aria-label="iPhone の画面">
         <div class="device" id="device">
@@ -159,6 +159,19 @@
           <button type="button" class="hw-btn" data-button="volume-down">音量−</button>
           <button type="button" class="hw-btn" data-button="volume-up">音量＋</button>
         </div>
+        <div class="rotate-row" role="group" aria-label="画面の回転">
+          <div class="rotate-group">
+            <span class="rotate-label">表示</span>
+            <button type="button" class="hw-btn rotate-btn" id="viewRotLeft" title="パネルの表示だけ左に 90° 回転（本体は回しません）">↺ 左</button>
+            <button type="button" class="hw-btn rotate-btn" id="viewRotRight" title="パネルの表示だけ右に 90° 回転（本体は回しません）">↻ 右</button>
+            <button type="button" class="hw-btn rotate-btn rotate-deg" id="viewRotReset" hidden title="クリックで表示の回転を 0° に戻します">90°</button>
+          </div>
+          <div class="rotate-group">
+            <span class="rotate-label">本体</span>
+            <button type="button" class="hw-btn rotate-btn" data-dev-rotate="left" title="iPhone / iPad 本体を左に 90° 回転">↺ 左</button>
+            <button type="button" class="hw-btn rotate-btn" data-dev-rotate="right" title="iPhone / iPad 本体を右に 90° 回転">↻ 右</button>
+          </div>
+        </div>
         <div class="sound-row" role="group" aria-label="iPhone の音">
           <button type="button" class="sound-btn" id="soundBtn" aria-pressed="false">
             <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -175,7 +188,7 @@
           <span class="sound-meter-text" id="soundMeterText">iPhone から: —</span>
           <button type="button" class="mini-btn" id="soundTest" title="PC 側だけで短い音を鳴らします（iPhone は関係なし）">試し音</button>
         </div>
-        <p class="stage-hint">画面をクリックでタップ、ドラッグでスワイプ</p>
+        <p class="stage-hint">画面をクリックでタップ、ドラッグでスワイプ、ホイールでスクロール（Shift＋ホイールで横）</p>
       </section>
 
       <section class="side">

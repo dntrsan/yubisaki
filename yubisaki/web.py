@@ -15,6 +15,7 @@ import contextlib
 import json
 import logging
 import re
+import socket
 import urllib.parse
 from typing import Any, Optional
 
@@ -23,6 +24,9 @@ from .core import ROOT, SHOT_WIDTH, STREAM_PORT, Yubisaki, YubiError, agent_labe
 log = logging.getLogger("yubisaki.web")
 
 WEB_DIR = ROOT / "web"
+# 高頻度で飛ぶ入力 API は 1 本の TCP 接続を使いまわす（毎フレームの接続張替えによるガタつきをなくす）
+KEEPALIVE_PATHS = {"/api/touch", "/api/keys"}
+KEEPALIVE_TIMEOUT = 60.0
 STATIC_TYPES = {
     ".html": "text/html; charset=utf-8",
     ".css": "text/css; charset=utf-8",
@@ -65,21 +69,25 @@ class Request:
         return data
 
 
-def _response(status: int, body: bytes, ctype: str, extra: Optional[dict[str, str]] = None) -> bytes:
+def _response(
+    status: int, body: bytes, ctype: str, extra: Optional[dict[str, str]] = None, keep_alive: bool = False
+) -> bytes:
     headers = {
         "Content-Type": ctype,
         "Content-Length": str(len(body)),
         "Cache-Control": "no-store",
         "X-Frame-Options": "DENY",
-        "Connection": "close",
+        "Connection": "keep-alive" if keep_alive else "close",
     }
     headers.update(extra or {})
     head = f"HTTP/1.1 {status} {REASONS.get(status, 'OK')}\r\n" + "".join(f"{k}: {v}\r\n" for k, v in headers.items())
     return head.encode("latin-1") + b"\r\n" + body
 
 
-def _json_response(status: int, data: Any) -> bytes:
-    return _response(status, json.dumps(data, ensure_ascii=False).encode(), "application/json; charset=utf-8")
+def _json_response(status: int, data: Any, keep_alive: bool = False) -> bytes:
+    return _response(
+        status, json.dumps(data, ensure_ascii=False).encode(), "application/json; charset=utf-8", keep_alive=keep_alive
+    )
 
 
 class Front:
@@ -104,24 +112,51 @@ class Front:
         if task is not None:
             self._tasks.add(task)
             task.add_done_callback(self._tasks.discard)
+        # 60〜120Hz の小さなタッチ応答で Nagle 遅延が入らないようにする
+        sock = writer.get_extra_info("socket")
+        if sock is not None:
+            with contextlib.suppress(OSError):
+                sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
         try:
-            req = await self._read_request(reader)
-            if req is None:
-                return
-            if not self._allowed(req):
-                writer.write(_response(403, b"forbidden", "text/plain"))
-                return
-            if req.path.startswith("/sw/"):
-                await self._proxy(req, reader, writer)
-                return
-            if req.path == "/api/events":
-                await self._events(writer)
-                return
-            req.body = await self._read_body(reader, req.headers)
-            if req.path.startswith("/api/"):
-                writer.write(await self._api(req))
-            else:
-                writer.write(self._static(req.path))
+            first = True
+            while True:
+                if first:
+                    req = await self._read_request(reader)
+                    first = False
+                else:
+                    try:
+                        req = await asyncio.wait_for(self._read_request(reader), KEEPALIVE_TIMEOUT)
+                    except asyncio.TimeoutError:
+                        return
+                if req is None:
+                    return
+                if not self._allowed(req):
+                    writer.write(_response(403, b"forbidden", "text/plain"))
+                    return
+                if req.path.startswith("/sw/"):
+                    await self._proxy(req, reader, writer)
+                    return
+                if req.path == "/api/events":
+                    await self._events(writer)
+                    return
+                try:
+                    req.body = await self._read_body(reader, req.headers)
+                except YubiError as e:
+                    writer.write(_json_response(400, {"error": str(e)}))
+                    return
+                want_keep = (
+                    req.method == "POST"
+                    and req.path in KEEPALIVE_PATHS
+                    and req.headers.get("connection", "").lower() != "close"
+                )
+                if req.path.startswith("/api/"):
+                    resp = await self._api(req, keep_alive=want_keep)
+                else:
+                    resp = self._static(req.path)
+                writer.write(resp)
+                await writer.drain()
+                if not (want_keep and b"\r\nConnection: keep-alive\r\n" in resp):
+                    return
         except (ConnectionError, asyncio.IncompleteReadError):
             pass
         except Exception:
@@ -239,7 +274,7 @@ class Front:
             up_w.close()
 
     # ------------------------------------------------------------------ API
-    async def _api(self, req: Request) -> bytes:
+    async def _api(self, req: Request, keep_alive: bool = False) -> bytes:
         core = self.core
         name = req.path[len("/api/"):]
         try:
@@ -285,10 +320,10 @@ class Front:
                 return _json_response(200, core.set_auto_disconnect(bool(data["auto_disconnect"]), src))
             if name == "touch":
                 await core.panel_touch(str(data.get("type")), float(data["nx"]), float(data["ny"]))
-                return _json_response(200, {"ok": True})
+                return _json_response(200, {"ok": True}, keep_alive=keep_alive)
             if name == "keys":
                 await core.panel_keys([int(u) for u in data.get("usages", [])])
-                return _json_response(200, {"ok": True})
+                return _json_response(200, {"ok": True}, keep_alive=keep_alive)
             if name == "input_mode":
                 return _json_response(200, await core.set_input_mode(str(data.get("mode", "toggle")), src))
             if name == "tap":

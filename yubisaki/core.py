@@ -171,6 +171,7 @@ class Yubisaki:
         self._session_lock = asyncio.Lock()
         self._input_lock = asyncio.Lock()
         self._panel_touch_start: Optional[tuple[float, float, float]] = None
+        self._panel_touch_moved = 0.0
         self._panel_keys: list[int] = []
         self._panel_keys_at = 0.0
         self._stopping = False
@@ -497,6 +498,7 @@ class Yubisaki:
         self.busy_by = None
         self.input_mode = None  # つなぎ直すとキーボードも作り直すので、どちらの入力かはわからなくなる
         self._panel_touch_start = None
+        self._panel_touch_moved = 0.0
         self._panel_keys = []
         self._set_phase("idle", reason)
 
@@ -734,12 +736,18 @@ class Yubisaki:
         body = json.dumps({"type": kind, "x": _hid(nx), "y": _hid(ny)}).encode()
         self.server._hid_queue.put_nowait(("/touch", body))
         self.touch_activity()
-        if kind == "contact" and self._panel_touch_start is None:
-            self._panel_touch_start = (nx, ny, time.time())
+        if kind == "contact":
+            if self._panel_touch_start is None:
+                self._panel_touch_start = (nx, ny, time.time())
+                self._panel_touch_moved = 0.0
+            else:
+                sx, sy, _ = self._panel_touch_start
+                self._panel_touch_moved = max(self._panel_touch_moved, abs(nx - sx) + abs(ny - sy))
         elif kind == "release":
             start = self._panel_touch_start or (nx, ny, time.time())
+            moved = max(self._panel_touch_moved, abs(nx - start[0]) + abs(ny - start[1]))
             self._panel_touch_start = None
-            moved = abs(nx - start[0]) + abs(ny - start[1])
+            self._panel_touch_moved = 0.0
             held = time.time() - start[2]
             if moved < 0.015:
                 label = "長押し" if held > 0.5 else "タップ"

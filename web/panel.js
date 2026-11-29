@@ -5,6 +5,7 @@ const $ = (sel) => document.querySelector(sel);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const els = {
+  grid: $('#grid'),
   connectBtn: $('#connectBtn'), connectLabel: $('#connectLabel'), disconnectBtn: $('#disconnectBtn'),
   statusCard: $('#statusCard'), statusBadge: $('#statusBadge'), statusTitle: $('#statusTitle'),
   statusDetail: $('#statusDetail'), statusTimer: $('#statusTimer'), timerNum: $('#timerNum'),
@@ -14,6 +15,8 @@ const els = {
   busyFlag: $('#busyFlag'), busyText: $('#busyText'),
   kbForm: $('#kbForm'), kbText: $('#kbText'), logList: $('#logList'), toast: $('#toast'),
   kbFlag: $('#kbFlag'), kbFlagText: $('#kbFlagText'), kbFlagMode: $('#kbFlagMode'), modeBtns: document.querySelectorAll('.mode-btn'),
+  viewRotLeft: $('#viewRotLeft'), viewRotRight: $('#viewRotRight'), viewRotReset: $('#viewRotReset'),
+  devRotateBtns: document.querySelectorAll('[data-dev-rotate]'),
   soundBtn: $('#soundBtn'), soundLabel: $('#soundLabel'), soundVol: $('#soundVol'),
   soundCheck: $('#soundCheck'), soundMeter: $('#soundMeter'), soundMeterText: $('#soundMeterText'), soundTest: $('#soundTest'),
   autoToggle: $('#autoToggle'), autoLabel: $('#autoLabel'), noticeDesc: $('#noticeDesc'),
@@ -95,8 +98,8 @@ function render(s) {
   els.connectLabel.textContent = live ? 'つながっています' : s.phase === 'connecting' ? 'つないでいます…' : 'つなぐ';
   els.disconnectBtn.hidden = !(live || s.phase === 'connecting');
 
-  // 操作ボタンはつながっている間だけ
-  document.querySelectorAll('.hw-btn, .key-chip, .kb-send, .mode-btn').forEach((b) => { b.disabled = !live; });
+  // 操作ボタンはつながっている間だけ（表示だけの回転は未接続でも動かせる）
+  document.querySelectorAll('.hw-btn[data-button], [data-dev-rotate], .key-chip, .kb-send, .mode-btn').forEach((b) => { b.disabled = !live; });
 
   // AI が操作中の旗
   els.busyFlag.hidden = !(live && s.busy);
@@ -108,7 +111,7 @@ function render(s) {
   Sound.render(s);
   // 見えていないタブでは映像を止める（GPU の動画解読器には数の限りがあるので、隠れたタブで持ち続けない）。音は続ける
   if (live && !document.hidden) Live.start(); else Live.stop();
-  if (live) Sound.start(); else { Sound.stop(); Keyboard.releaseAll(); }
+  if (live) Sound.start(); else { Sound.stop(); Keyboard.releaseAll(); Wheel.cancel(false); }
 }
 
 document.addEventListener('visibilitychange', () => {
@@ -254,16 +257,18 @@ function addLog(entry) {
 const RIPPLE_COLOR = { claude: '#E64833', agent: '#DF980B', panel: '#1F4E8C' };
 function ripple(entry) {
   const who = whoClass(entry.source);
+  const p1 = Live.devToView(entry.nx, entry.ny);
+  const p2 = entry.nx2 != null ? Live.devToView(entry.nx2, entry.ny2) : null;
   const at = (nx, ny) => ({ left: (nx * 100) + '%', top: (ny * 100) + '%' });
-  const end = entry.nx2 != null ? { x: entry.nx2, y: entry.ny2 } : { x: entry.nx, y: entry.ny };
-  if (entry.nx2 != null) {
+  const end = p2 ? { x: p2[0], y: p2[1] } : { x: p1[0], y: p1[1] };
+  if (p2) {
     const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
     svg.setAttribute('class', 'swipe-line');
     svg.setAttribute('viewBox', '0 0 100 100');
     svg.setAttribute('preserveAspectRatio', 'none');
     const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
-    line.setAttribute('x1', entry.nx * 100); line.setAttribute('y1', entry.ny * 100);
-    line.setAttribute('x2', entry.nx2 * 100); line.setAttribute('y2', entry.ny2 * 100);
+    line.setAttribute('x1', p1[0] * 100); line.setAttribute('y1', p1[1] * 100);
+    line.setAttribute('x2', p2[0] * 100); line.setAttribute('y2', p2[1] * 100);
     line.setAttribute('stroke', RIPPLE_COLOR[who]);
     line.setAttribute('stroke-width', '6');
     line.setAttribute('stroke-linecap', 'round');
@@ -319,12 +324,98 @@ function report(message) {
 const Live = {
   running: false, frames: 0, decoded: 0, abort: null, decoder: null, config: null, reader: null,
   stills: false, forceStills: false, lastError: '',
-  pending: null, last: null, raf: false, display: null, cropW: 0, cropH: 0,
+  pending: null, last: null, lastBmp: null, raf: false, display: null, cropW: 0, cropH: 0,
+  baseW: 1179, baseH: 2556, ratioKey: '',
+  // パネルの表示だけの回転角（時計回り: 0 / 90 / 180 / 270）。ボタン操作だけで変え、自動回転はしない
+  viewRot: 0,
   // 何回目に始めた再生か。切る → つなぐ が素早く続くと、前の回の読み込みが止まりきる前に次の回が始まり、
   // 二つの読み込みが同じ解読器を取り合って映らなくなった。古い回は gen が合わなくなった時点で抜ける
   gen: 0,
   ctx: els.canvas.getContext('2d'),
   det: document.createElement('canvas'),
+
+  setRatio(w, h) {
+    if (!(w > 0 && h > 0)) return;
+    this.baseW = w;
+    this.baseH = h;
+    const sideways = (this.viewRot % 180) !== 0;
+    const vw = sideways ? h : w, vh = sideways ? w : h;
+    const key = `${vw}x${vh}`;
+    if (this.ratioKey === key) return;
+    this.ratioKey = key;
+    document.documentElement.style.setProperty('--screen-w', String(vw));
+    document.documentElement.style.setProperty('--screen-h', String(vh));
+    if (els.grid) els.grid.dataset.landscape = String(vw > vh);
+  },
+
+  // パネル画面上の正規化座標 (sx, sy) → デバイス本来の座標 (nx, ny)（タッチ・ホイール用）
+  viewToDev(sx, sy) {
+    if (this.viewRot === 90) return [sy, 1 - sx];
+    if (this.viewRot === 180) return [1 - sx, 1 - sy];
+    if (this.viewRot === 270) return [1 - sy, sx];
+    return [sx, sy];
+  },
+
+  // デバイス本来の座標 (nx, ny) → パネル画面上の座標 (sx, sy)（波紋表示用）
+  devToView(nx, ny) {
+    if (this.viewRot === 90) return [1 - ny, nx];
+    if (this.viewRot === 180) return [1 - nx, 1 - ny];
+    if (this.viewRot === 270) return [ny, 1 - nx];
+    return [nx, ny];
+  },
+
+  renderRotButtons() {
+    if (!els.viewRotReset) return;
+    els.viewRotReset.hidden = this.viewRot === 0;
+    els.viewRotReset.textContent = `${this.viewRot}° 戻す`;
+  },
+
+  setViewRotation(deg) {
+    const next = ((deg % 360) + 360) % 360;
+    if (next === this.viewRot) return;
+    Wheel.cancel();
+    this.viewRot = next;
+    this.ratioKey = '';
+    this.renderRotButtons();
+    this.redraw();
+  },
+
+  drawRotated(src, srcW, srcH, dw, dh) {
+    const rot = this.viewRot;
+    const sideways = (rot % 180) !== 0;
+    const cw = sideways ? dh : dw, ch = sideways ? dw : dh;
+    this.setRatio(dw, dh);
+    if (els.canvas.width !== cw || els.canvas.height !== ch) { els.canvas.width = cw; els.canvas.height = ch; }
+    this.ctx.save();
+    this.ctx.translate(cw / 2, ch / 2);
+    if (rot) this.ctx.rotate(rot * Math.PI / 180);
+    this.ctx.drawImage(src, 0, 0, srcW, srcH, -dw / 2, -dh / 2, dw, dh);
+    this.ctx.restore();
+  },
+
+  frameSize(f) {
+    let fw = f.displayWidth, fh = f.displayHeight;
+    if (this.display) {
+      const sameOrient = (fw > fh) === (this.display.width > this.display.height);
+      const dw = sameOrient ? this.display.width : this.display.height;
+      const dh = sameOrient ? this.display.height : this.display.width;
+      const scale = Math.min(1, fw / dw);
+      fw = Math.min(fw, Math.round(dw * scale));
+      fh = Math.min(fh, Math.round(dh * scale));
+    }
+    return [fw, fh];
+  },
+
+  redraw() {
+    if (this.last) {
+      const [fw, fh] = this.frameSize(this.last);
+      this.drawRotated(this.last, this.cropW || fw, this.cropH || fh, fw, fh);
+    } else if (this.lastBmp) {
+      this.drawRotated(this.lastBmp, this.lastBmp.width, this.lastBmp.height, this.lastBmp.width, this.lastBmp.height);
+    } else {
+      this.setRatio(this.baseW, this.baseH);
+    }
+  },
 
   start() {
     if (this.running) return;
@@ -359,6 +450,9 @@ const Live = {
     this.stills = true;
     try { this.decoder?.close(); } catch (_) {}
     this.decoder = null;
+    // 動画の最後の 1 枚を持ったままだと、表示を回したときにそれを描き直してしまい、GPU のメモリも使い続けるので手放す
+    if (this.pending) { try { this.pending.close(); } catch (_) {} this.pending = null; }
+    if (this.last) { try { this.last.close(); } catch (_) {} this.last = null; }
     toast(`${why}。静止画（1 秒に 1〜2 回）で映します。タップやキーボードはそのまま使えます`);
     while (this.alive(gen)) {
       const t0 = performance.now();
@@ -367,11 +461,9 @@ const Live = {
         if (r.ok) {
           const bmp = await createImageBitmap(await r.blob());
           if (!this.alive(gen)) { bmp.close(); return; }
-          if (els.canvas.width !== bmp.width || els.canvas.height !== bmp.height) {
-            els.canvas.width = bmp.width; els.canvas.height = bmp.height;
-          }
-          this.ctx.drawImage(bmp, 0, 0);
-          bmp.close();
+          this.drawRotated(bmp, bmp.width, bmp.height, bmp.width, bmp.height);
+          if (this.lastBmp) { try { this.lastBmp.close(); } catch (_) {} }
+          this.lastBmp = bmp;
           this.frames++;
           if (this.frames === 1 && state) renderOffline(state);
         }
@@ -389,6 +481,12 @@ const Live = {
     this.abort?.abort();
     try { this.decoder?.close(); } catch (_) {}
     this.decoder = null;
+    if (this.pending) { try { this.pending.close(); } catch (_) {} this.pending = null; }
+    if (this.last) { try { this.last.close(); } catch (_) {} this.last = null; }
+    if (this.lastBmp) { try { this.lastBmp.close(); } catch (_) {} this.lastBmp = null; }
+    this.display = null;
+    this.cropW = 0;
+    this.cropH = 0;
     this.frames = 0;
   },
 
@@ -422,9 +520,11 @@ const Live = {
   applyConfig(info) {
     const desc = Uint8Array.from(atob(info.description), (c) => c.charCodeAt(0));
     this.config = { codec: info.codec.trim(), description: desc, optimizeForLatency: true };
-    if (info.display && info.display.width > 0) {
+    if (info.display && info.display.width > 0 && info.display.height > 0) {
       this.display = info.display;
-      document.documentElement.style.setProperty('--screen-ratio', `${info.display.width} / ${info.display.height}`);
+      this.setRatio(info.display.width, info.display.height);
+    } else {
+      this.display = null;
     }
   },
 
@@ -541,14 +641,8 @@ const Live = {
     this.pending = null;
     if (!f) return;
     this.detectCrop(f);
-    let fw = f.displayWidth, fh = f.displayHeight;
-    if (this.display) {
-      const scale = Math.min(1, fw / this.display.width);
-      fw = Math.min(fw, Math.round(this.display.width * scale));
-      fh = Math.min(fh, Math.round(this.display.height * scale));
-    }
-    if (els.canvas.width !== fw || els.canvas.height !== fh) { els.canvas.width = fw; els.canvas.height = fh; }
-    this.ctx.drawImage(f, 0, 0, this.cropW || fw, this.cropH || fh, 0, 0, fw, fh);
+    const [fw, fh] = this.frameSize(f);
+    this.drawRotated(f, this.cropW || fw, this.cropH || fh, fw, fh);
     if (this.last && this.last !== f) { try { this.last.close(); } catch (_) {} }
     this.last = f;
     this.frames++;
@@ -714,9 +808,10 @@ els.canvas.addEventListener('keyup', (e) => Keyboard.keyup(e));
 els.canvas.addEventListener('focus', () => state && Keyboard.render(state));
 els.canvas.addEventListener('blur', () => { Keyboard.releaseAll(); if (state) Keyboard.render(state); });
 document.addEventListener('paste', (e) => Keyboard.onPaste(e));
-window.addEventListener('blur', () => Keyboard.releaseAll());
-document.addEventListener('visibilitychange', () => { if (document.hidden) Keyboard.releaseAll(); });
+window.addEventListener('blur', () => { Keyboard.releaseAll(); Wheel.cancel(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) { Keyboard.releaseAll(); Wheel.cancel(); } });
 window.addEventListener('pagehide', () => {
+  Wheel.onPageHide();
   if (!Keyboard.pressed.size) return;
   Keyboard.pressed.clear();
   try { navigator.sendBeacon('/api/keys', new Blob([JSON.stringify({ usages: [] })], { type: 'application/json' })); } catch (_) {}
@@ -883,11 +978,200 @@ els.soundVol.addEventListener('input', () => {
 
 // ------------------------------------------------------------------ パネルからの操作
 let sendQ = Promise.resolve();
+let touchInFlight = 0;
 function sendTouch(type, nx, ny) {
   const body = JSON.stringify({ type, nx, ny });
+  touchInFlight++;
   sendQ = sendQ.then(() => fetch('/api/touch', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body }))
-    .catch(() => {});
+    .catch(() => {})
+    .finally(() => { touchInFlight = Math.max(0, touchInFlight - 1); });
 }
+function sendViewTouch(type, sx, sy) {
+  sendTouch(type, ...Live.viewToDev(sx, sy));
+}
+
+let pointerDown = false;
+const clamp = (v, lo, hi) => Math.min(Math.max(v, lo), hi);
+
+// ------------------------------------------------------------------ マウスのホイール → iPhone のスクロール（カーソルが画面の上にあるときだけ）
+// ホイールの量だけ、カーソルの位置から指をなぞる（下へ回す＝指を上へ動かす）。気をつけていること:
+//   - 少しだけの回転で指を置いて離すとタップになり、ボタンを押してしまう → ある程度たまるまで指を置かない
+//   - 画面の端から始めると、通知センター（上端）やホームへ戻る操作（下端）になる → 始める位置は内側に寄せる
+//   - 1 ノッチぶん一気に飛ばすと、iPhone は速いフリックと見て慣性で画面の端まで流した（実機で確認）
+//     → 指は 1 コマ（16ms）ずつなめらかに動かし、回し終えたら止めたまま 150ms 送り続けてから離す
+//   - 指が端まで来たら、止めて離し、少し間をあけて始めた位置から残りを続ける（残りが小さいときは置かず誤タップを防ぐ）
+const Wheel = {
+  phase: 'idle',  // 'idle'（離している） / 'dragging'（なぞり中） / 'regrab'（端で離して置き直し待ち）
+  start: null, pos: null, target: null, acc: [0, 0], carry: [0, 0],
+  scale: [0.46, 1],  // 正規化座標→画面の長辺基準の距離への換算（縦横で速度と誤タップしきい値を揃える）
+  lastWheel: 0, stoppedAt: 0, gapUntil: 0, timer: 0, accTimer: 0,
+  START: { x0: 0.15, x1: 0.85, y0: 0.22, y1: 0.78 },
+  EDGE: { x0: 0.04, x1: 0.96, y0: 0.08, y1: 0.92 },
+  MIN_MOVE: 0.03,   // 画面の長辺の 3%（iPhone のタップの遊びより十分大きい）
+  STEP: 0.025,      // 1 コマで指を動かす量の上限（画面の長辺の 2.5%）
+  IDLE_MS: 140,     // 次の回転を待つ時間（連続回転をつなげる）
+  HOLD_MS: 150,     // 離す前に止めておく時間（慣性を消す）
+  REGRAB_MS: 40,    // 端で離してからもう一度指を置くまでの間（離した区切りを iPhone に伝える）
+  MAX_QUEUE: 2.5,   // 未消化の残り量の上限（長辺基準。勢いよく回したあとに延々と動き続けないように）
+  EPS: 0.0005,
+
+  dist(dx, dy) { return Math.hypot(dx * this.scale[0], dy * this.scale[1]); },
+
+  addDelta(base, target, ndx, ndy) {
+    let rx = target[0] - base[0], ry = target[1] - base[1];
+    // 進行中と逆向きに回したら、前の向きの未消化分を打ち消してすぐ反転する
+    if (rx * ndx < 0) rx = 0;
+    if (ry * ndy < 0) ry = 0;
+    rx += ndx; ry += ndy;
+    const maxX = this.MAX_QUEUE / this.scale[0], maxY = this.MAX_QUEUE / this.scale[1];
+    return [base[0] + clamp(rx, -maxX, maxX), base[1] + clamp(ry, -maxY, maxY)];
+  },
+
+  armAccClear() {
+    clearTimeout(this.accTimer);
+    this.accTimer = setTimeout(() => { this.acc = [0, 0]; this.accTimer = 0; }, 300);
+  },
+
+  clearAcc() {
+    clearTimeout(this.accTimer);
+    this.accTimer = 0;
+    this.acc = [0, 0];
+  },
+
+  onWheel(ev) {
+    if (!state || state.phase !== 'live' || ev.ctrlKey) return;  // Ctrl+ホイールはブラウザの拡大に任せる
+    ev.preventDefault();
+    if (pointerDown) return;  // マウスでドラッグ中はページごと動かさず、ホイールだけ無視する
+    const r = els.canvas.getBoundingClientRect();
+    if (r.width < 20 || r.height < 20) return;  // 画面の大きさが測れないとき（隠れた窓など）は送らない
+    let dx = ev.deltaX, dy = ev.deltaY;
+    if (!dx && !dy) return;
+    if (ev.deltaMode === 1) { dx *= 40; dy *= 40; } else if (ev.deltaMode === 2) { dx *= r.width; dy *= r.height; }
+    if (ev.shiftKey && !dx) { dx = dy; dy = 0; }  // Shift+ホイールで横
+    const longSide = Math.max(r.width, r.height);
+    this.scale = [r.width / longSide, r.height / longSide];
+    const ndx = -dx / r.width, ndy = -dy / r.height;
+    this.lastWheel = performance.now();
+    if (this.phase === 'dragging') {
+      this.target = this.addDelta(this.pos, this.target, ndx, ndy);
+    } else if (this.phase === 'regrab') {
+      this.carry = this.addDelta([0, 0], this.carry, ndx, ndy);
+    } else {
+      this.acc[0] += ndx; this.acc[1] += ndy;
+      if (this.dist(this.acc[0], this.acc[1]) < this.MIN_MOVE) {
+        this.armAccClear();  // 少しだけ回して止めたら、たまった分は捨てる
+        return;
+      }
+      const S = this.START;
+      const x = clamp((ev.clientX - r.left) / r.width, S.x0, S.x1);
+      const y = clamp((ev.clientY - r.top) / r.height, S.y0, S.y1);
+      const acc = this.acc;
+      this.clearAcc();
+      this.phase = 'dragging';
+      this.start = [x, y];
+      this.pos = [x, y];
+      this.target = this.addDelta([x, y], [x, y], acc[0], acc[1]);
+      this.stoppedAt = 0;
+      sendViewTouch('contact', x, y);
+      if (!this.timer) this.timer = setInterval(() => this.tick(), 16);
+    }
+  },
+
+  // 16ms ごとに: 目標へ少しずつ近づける → 端なら止めて離し、間をあけて始めの位置から → 回し終えたら止めて離す
+  tick() {
+    if (this.phase === 'idle') { this.stopTimer(); return; }
+    if (!state || state.phase !== 'live') { this.cancel(false); return; }
+    const now = performance.now();
+    if (this.phase === 'regrab') {
+      if (now < this.gapUntil) return;
+      if (this.dist(this.carry[0], this.carry[1]) < this.MIN_MOVE) {
+        this.acc = this.carry;
+        this.carry = [0, 0];
+        this.phase = 'idle';
+        this.stopTimer();
+        if (this.dist(this.acc[0], this.acc[1]) > this.EPS) this.armAccClear();
+        return;
+      }
+      if (touchInFlight >= 2) return;
+      const [sx, sy] = this.start;
+      const carry = this.carry;
+      this.carry = [0, 0];
+      this.pos = [sx, sy];
+      this.target = this.addDelta([sx, sy], [sx, sy], carry[0], carry[1]);
+      this.stoppedAt = 0;
+      this.phase = 'dragging';
+      sendViewTouch('contact', sx, sy);
+      return;
+    }
+    // 送信が詰まっている間は進めずに待つ（16ms ごとの送信が溜まって遅れるのを防ぐ）
+    if (touchInFlight >= 2) return;
+    const E = this.EDGE;
+    const cx = clamp(this.target[0], E.x0, E.x1), cy = clamp(this.target[1], E.y0, E.y1);
+    const dx = cx - this.pos[0], dy = cy - this.pos[1], d = this.dist(dx, dy);
+    if (d > this.EPS) {
+      const k = Math.min(1, this.STEP / d);
+      this.pos = [this.pos[0] + dx * k, this.pos[1] + dy * k];
+      this.stoppedAt = 0;
+      sendViewTouch('contact', ...this.pos);
+      return;
+    }
+    if (!this.stoppedAt) this.stoppedAt = now;
+    const overX = this.target[0] - cx, overY = this.target[1] - cy;
+    const overDist = this.dist(overX, overY);
+    const atEdge = overDist >= this.MIN_MOVE;
+    const stillWheeling = now - this.lastWheel < this.IDLE_MS;
+    if ((!atEdge && stillWheeling) || now - this.stoppedAt < this.HOLD_MS) {
+      sendViewTouch('contact', ...this.pos);
+      return;
+    }
+    sendViewTouch('release', ...this.pos);
+    if (atEdge) {
+      this.carry = [overX, overY];
+      this.gapUntil = now + this.REGRAB_MS;
+      this.stoppedAt = 0;
+      this.phase = 'regrab';
+      return;
+    }
+    this.phase = 'idle';
+    this.stopTimer();
+    if (overDist > this.EPS) {
+      // 端での残りがタップ未満のときは指を置き直さず、続けて回したとき用に一時だけ繰り越す
+      this.acc = [overX, overY];
+      this.armAccClear();
+    }
+  },
+
+  stopTimer() { clearInterval(this.timer); this.timer = 0; },
+
+  cancel(sendRelease = true) {
+    this.clearAcc();
+    this.carry = [0, 0];
+    this.stoppedAt = 0;
+    this.gapUntil = 0;
+    const wasDragging = this.phase === 'dragging';
+    this.phase = 'idle';
+    this.stopTimer();
+    if (wasDragging && sendRelease && state && state.phase === 'live') {
+      sendViewTouch('release', ...this.pos);
+    }
+  },
+
+  onPageHide() {
+    const wasDragging = this.phase === 'dragging';
+    const pos = this.pos;
+    this.cancel(false);
+    if (wasDragging && pos && state && state.phase === 'live') {
+      const [nx, ny] = Live.viewToDev(pos[0], pos[1]);
+      try {
+        navigator.sendBeacon('/api/touch', new Blob(
+          [JSON.stringify({ type: 'release', nx, ny })],
+          { type: 'application/json' },
+        ));
+      } catch (_) {}
+    }
+  },
+};
+els.canvas.addEventListener('wheel', (ev) => Wheel.onWheel(ev), { passive: false });
 
 (function bindPointer() {
   const c = els.canvas;
@@ -899,23 +1183,24 @@ function sendTouch(type, nx, ny) {
   c.addEventListener('pointerdown', (ev) => {
     if (!state || state.phase !== 'live' || ev.button !== 0) return;
     ev.preventDefault();
+    Wheel.cancel();  // ホイールでなぞっている指があれば先に離す（指は 1 本しか送れない）
     c.focus({ preventScroll: true });  // 画面を選ぶと、PC のキーボードが iPhone に届くようになる
     c.setPointerCapture(ev.pointerId);
-    down = true;
-    sendTouch('contact', ...norm(ev));
+    down = pointerDown = true;
+    sendViewTouch('contact', ...norm(ev));
   });
   c.addEventListener('pointermove', (ev) => {
     if (!down) return;
     pendingMove = norm(ev);
     if (!moveScheduled) {
       moveScheduled = true;
-      requestAnimationFrame(() => { moveScheduled = false; if (down && pendingMove) sendTouch('contact', ...pendingMove); });
+      requestAnimationFrame(() => { moveScheduled = false; if (down && pendingMove) sendViewTouch('contact', ...pendingMove); });
     }
   });
   const up = (ev) => {
     if (!down) return;
-    down = false;
-    sendTouch('release', ...norm(ev));
+    down = pointerDown = false;
+    sendViewTouch('release', ...norm(ev));
   };
   c.addEventListener('pointerup', up);
   c.addEventListener('pointercancel', up);
@@ -939,7 +1224,30 @@ els.autoToggle.addEventListener('change', async () => {
   else if (state) renderAuto(state);
 });
 
-document.querySelectorAll('.hw-btn').forEach((b) => b.addEventListener('click', () => act('POST', 'button', { name: b.dataset.button })));
+document.querySelectorAll('.hw-btn[data-button]').forEach((b) => b.addEventListener('click', () => act('POST', 'button', { name: b.dataset.button })));
+els.viewRotLeft.addEventListener('click', () => Live.setViewRotation(Live.viewRot - 90));
+els.viewRotRight.addEventListener('click', () => Live.setViewRotation(Live.viewRot + 90));
+els.viewRotReset.addEventListener('click', () => Live.setViewRotation(0));
+const ORIENT_LABELS = { portrait: '縦', landscapeLeft: '横（左）', landscapeRight: '横（右）', portraitUpsideDown: '縦（逆）' };
+els.devRotateBtns.forEach((b) => b.addEventListener('click', async () => {
+  if (!state || state.phase !== 'live') return;
+  const dir = b.dataset.devRotate;
+  els.devRotateBtns.forEach((x) => { x.disabled = true; });
+  try {
+    const r = await fetch('/sw/rotate', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ direction: dir }), cache: 'no-store',
+    });
+    if (!r.ok) throw new Error((await r.text()).trim() || ('HTTP ' + r.status));
+    const j = await r.json().catch(() => ({}));
+    const label = ORIENT_LABELS[j.currentDeviceOrientation];
+    toast(label ? `本体を回転しました（${label}）` : '本体を回転しました', true);
+  } catch (e) {
+    toast('本体の回転に失敗しました: ' + e.message);
+  } finally {
+    const live = !!state && state.phase === 'live';
+    els.devRotateBtns.forEach((x) => { x.disabled = !live; });
+  }
+}));
 document.querySelectorAll('.key-chip').forEach((b) => b.addEventListener('click', () => act('POST', 'key', { name: b.dataset.key, count: 1 })));
 els.kbForm.addEventListener('submit', async (ev) => {
   ev.preventDefault();
